@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>植感調配所 - Lab Dashboard</title>
+    <!-- 引入 Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 引入 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;500&display=swap');
+        .font-serif {
+            font-family: 'Noto Serif TC', serif;
+        }
+        .transition-all {
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        /* 自定義滑桿樣式 */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: #E5E7EB;
+            height: 4px;
+            border-radius: 2px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #8B8B8B;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        /* 數字跳動動畫 */
+        .number-pop-enter-active, .number-pop-leave-active {
+            transition: all 0.3s ease;
+        }
+        .number-pop-enter-from, .number-pop-leave-to {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        /* 警示框閃爍動畫 */
+        @keyframes blink-fade {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .animate-blink-fade {
+            animation: blink-fade 1.5s infinite alternate;
+        }
+        .vertical-text {
+            writing-mode: vertical-rl;
+        }
+        /* 漸現動畫定義 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        /* SVG 液體過渡動畫 */
+        rect {
+            transition: y 0.7s cubic-bezier(0.4, 0, 0.2, 1), 
+                        height 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="min-h-screen bg-[#FDFBF7] p-8 text-[#4A4A4A] font-serif">
+        <!-- 標題區域 -->
+        <header class="mb-12 text-center">
+            <h1 class="text-3xl font-bold tracking-widest mb-2 bg-clip-text text-transparent bg-gradient-to-r from-[#4A4A4A] to-[#8B9A7A]">植感調配所</h1>
+            <p class="text-sm text-gray-500 uppercase tracking-tighter italic">Interactive Scent Lab Dashboard</p>
+            <div class="w-12 h-[1px] bg-slate-300 mx-auto mt-6"></div>
+        </header>
+
+        <!-- 心理測驗模組 (收納式設計) -->
+        <div class="max-w-4xl mx-auto mb-6">
+            <!-- 測驗入口區塊 -->
+            <div 
+                @click="toggleQuiz"
+                class="cursor-pointer group bg-white border border-stone-200 rounded-3xl p-8 transition-all duration-500 hover:shadow-xl hover:border-stone-300"
+            >
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-14 h-14 rounded-full bg-stone-100 flex items-center justify-center text-2xl transition-transform duration-500 group-hover:rotate-12">
+                            🔮
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-medium tracking-widest text-stone-700">心理測驗</h2>
+                            <p class="text-sm text-stone-400">Find Your Scent Personality</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-stone-400 uppercase tracking-widest">{{ isQuizExpanded ? '收起測驗' : '尋找命定香氣' }}</span>
+                        <svg 
+                            xmlns="http://www.w3.org/2000/svg" 
+                            class="h-5 w-5 text-stone-400 transition-transform duration-500" 
+                            :class="isQuizExpanded ? 'rotate-180' : ''"
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        >
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 13l-7 7-7-7m14-8l-7 7-7-7" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 測驗詳細內容 -->
+            <transition name="number-pop">
+                <div v-if="isQuizExpanded" class="mt-6 bg-white border border-stone-200 rounded-3xl p-8 shadow-xl animate-fade-in overflow-hidden">
+                    <h2 class="text-xl font-light tracking-widest text-center mb-6 text-stone-700">尋找你的「命定香氣」</h2>
+                    <p class="text-sm text-center text-stone-500 mb-10">透過情境導引，為你推薦最適合的調配比例。</p>
+                    <div class="w-16 h-[1px] bg-stone-200 mx-auto mb-10"></div>
+
+                    <!-- 測驗問題區塊 -->
+                    <div v-if="!quizFinished" class="space-y-8">
+                        <h3 class="text-lg font-medium text-stone-700 text-center">
+                            問題 {{ currentQuestionIndex + 1 }} / {{ quizQuestions.length }}
+                        </h3>
+                        <p class="text-xl font-light text-center text-stone-800 leading-relaxed">
+                            {{ quizQuestions[currentQuestionIndex].question }}
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
+                            <button
+                                v-for="(answer, index) in quizQuestions[currentQuestionIndex].answers"
+                                :key="index"
+                                @click="selectAnswer(answer.type)"
+                                class="py-4 px-6 border border-stone-200 rounded-xl text-stone-600 hover:bg-stone-50 hover:border-stone-300 transition-all duration-300 text-left text-sm md:text-base"
+                            >
+                                {{ answer.text }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 測驗結果區塊 -->
+                    <div v-else class="text-center space-y-6">
+                        <p class="text-stone-500">根據你的選擇，你的命定香氣是：</p>
+                        <div class="bg-stone-100 p-6 rounded-xl border border-stone-200 shadow-inner">
+                            <h4 class="text-3xl font-light tracking-widest text-stone-800 mb-3">{{ userScentProfile.name }}</h4>
+                            <p class="text-sm text-stone-600 italic leading-relaxed">{{ userScentProfile.description }}</p>
+                        </div>
+                        <div class="mt-10 flex flex-col md:flex-row justify-center gap-4">
+                            <button @click="restartQuiz" class="py-2 px-6 border border-stone-300 rounded-full text-stone-600 hover:bg-stone-100 transition-all duration-300 text-sm">重新測驗</button>
+                            <button @click="startBlending" class="bg-[#E2C4B1] hover:bg-[#D4B29E] text-white font-medium py-2 px-6 rounded-full shadow-md hover:shadow-lg transition-all duration-300 text-sm tracking-wider">開始調配我的香水</button>
+                        </div>
+                    </div>
+                </div>
+            </transition>
+        </div>
+
+        <!-- 香氣分析探索模組 (移動至頂部) -->
+        <div class="max-w-4xl mx-auto mb-6">
+            <!-- 主入口區塊 -->
+            <div 
+                @click="toggleNotesList"
+                class="cursor-pointer group bg-white border border-stone-200 rounded-3xl p-8 transition-all duration-500 hover:shadow-xl hover:border-stone-300"
+            >
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-14 h-14 rounded-full bg-stone-100 flex items-center justify-center text-2xl transition-transform duration-500 group-hover:rotate-12">
+                            🧪
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-medium tracking-widest text-stone-700">香氣分析</h2>
+                            <p class="text-sm text-stone-400">Aroma Analysis</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-stone-400 uppercase tracking-widest">{{ isNotesListVisible ? '收起資料' : '探索分層' }}</span>
+                        <svg 
+                            xmlns="http://www.w3.org/2000/svg" 
+                            class="h-5 w-5 text-stone-400 transition-transform duration-500" 
+                            :class="isNotesListVisible ? 'rotate-180' : ''"
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        >
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 13l-7 7-7-7m14-8l-7 7-7-7" />
+                        </svg>
+                    </div>
+                </div>
+                
+                <!-- 未展開時的預覽摘要 -->
+                <div v-if="!isNotesListVisible" class="mt-6 flex gap-2">
+                    <div v-for="n in scentNotes" :key="n.id" :class="n.color" class="h-1 flex-1 rounded-full opacity-40"></div>
+                </div>
+            </div>
+
+            <!-- 前中後調詳細卡片清單 -->
+            <transition-group 
+                name="number-pop"
+                tag="div"
+                class="mt-6 grid gap-6 overflow-hidden"
+            >
+                <div 
+                    v-if="isNotesListVisible"
+                    v-for="note in noteCalculations" 
+                    :key="note.id"
+                    class="group relative overflow-hidden rounded-2xl border border-stone-200 bg-white transition-all duration-500 ease-out"
+                    :class="[
+                        expandedId === note.id ? 'shadow-2xl ring-1 ring-stone-100' : 'hover:shadow-lg hover:-translate-y-1',
+                    ]"
+                >
+                    <!-- 卡片頭部 -->
+                    <div 
+                        @click="toggleCard(note.id)"
+                        class="cursor-pointer p-6 flex items-center justify-between"
+                    >
+                        <div class="flex items-center gap-4">
+                            <div 
+                                class="w-12 h-12 rounded-full flex items-center justify-center text-xl transition-transform duration-500 group-hover:rotate-12"
+                                :class="note.color"
+                            >
+                                {{ note.icon }}
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-medium">{{ note.label }}</h3>
+                                <p class="text-sm text-stone-400">Essential Oil Composition</p>
+                            </div>
+                        </div>
+                        <div class="transition-transform duration-300" :class="{ 'rotate-180': expandedId === note.id }">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </div>
+                    </div>
+    
+                    <!-- 展開詳細資訊內容 -->
+                    <div 
+                        class="overflow-hidden transition-all duration-500 ease-in-out"
+                        :style="{ maxHeight: expandedId === note.id ? '500px' : '0px', opacity: expandedId === note.id ? 1 : 0 }"
+                    >
+                        <div class="px-6 pb-8 pt-2">
+                            <div class="h-[1px] bg-stone-100 mb-6"></div>
+                            <div class="grid md:grid-cols-2 gap-8">
+                                <div>
+                                    <span class="text-[10px] tracking-widest text-stone-400 uppercase font-bold">Concept</span>
+                                    <p class="mt-2 text-stone-600 leading-relaxed italic">{{ note.description }}</p>
+                                </div>
+                                <div class="bg-stone-50 p-4 rounded-xl border border-stone-100">
+                                    <span class="text-[10px] tracking-widest text-stone-400 uppercase font-bold">Recommended Oils</span>
+                                    <ul class="mt-3 space-y-3">
+                                        <li v-for="oil in note.oils" :key="oil.name" class="flex items-center justify-between text-sm">
+                                            <span class="font-medium text-stone-700">{{ oil.name }}</span>
+                                            <span class="text-xs text-stone-400 px-2 py-1 bg-white rounded border border-stone-100">{{ oil.property }}</span>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+                            <div class="mt-8">
+                                <div class="flex justify-between text-[10px] mb-1 text-stone-400 uppercase tracking-widest">
+                                    <span>Intensity</span>
+                                    <span>{{ note.intensity }}%</span>
+                                </div>
+                                <div class="w-full h-[2px] bg-stone-100 rounded-full overflow-hidden">
+                                    <div 
+                                        class="h-full bg-stone-300 transition-all duration-1000 delay-300"
+                                        :style="{ width: expandedId === note.id ? note.intensity + '%' : '0%' }"
+                                    ></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </transition-group>
+        </div>
+
+        <!-- 精油調配模擬器 -->
+        <section id="simulator-section" class="max-w-4xl mx-auto mb-6">
+            <!-- 模擬器入口區塊 -->
+            <div 
+                @click="toggleSimulator"
+                class="cursor-pointer group bg-stone-50 border border-stone-200 rounded-3xl p-8 transition-all duration-500 hover:shadow-xl hover:border-stone-300"
+            >
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-14 h-14 rounded-full bg-white flex items-center justify-center text-2xl transition-transform duration-500 group-hover:scale-110 shadow-sm">
+                            ⚖️
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-medium tracking-widest text-stone-700">精油調配模擬器</h2>
+                            <p class="text-sm text-stone-400">Blending Simulator</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-stone-400 uppercase tracking-widest">{{ isSimulatorVisible ? '關閉配置' : '開始調配' }}</span>
+                        <svg 
+                            xmlns="http://www.w3.org/2000/svg" 
+                            class="h-5 w-5 text-stone-400 transition-transform duration-500" 
+                            :class="isSimulatorVisible ? 'rotate-180' : ''"
+                            fill="none" viewBox="0 0 24 24" stroke="currentColor"
+                        >
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 13l-7 7-7-7m14-8l-7 7-7-7" />
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- 展開後的內容 -->
+                <div 
+                    v-if="isSimulatorVisible"
+                    @click.stop
+                    class="mt-8 flex flex-col md:flex-row gap-12 pt-8 border-t border-stone-200 animate-fade-in"
+                >
+                    <!-- 左側控制項 -->
+                    <div class="flex-1 space-y-8">
+                        <!-- 容量控制 -->
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-end">
+                                <label class="text-sm">總容量 (Volume)</label>
+                                <span class="text-2xl font-light text-stone-600">{{ totalVolume }} <small class="text-xs">mL</small></span>
+                            </div>
+                            <input type="range" v-model="totalVolume" min="5" max="100" step="5" class="w-full">
+                        </div>
+
+                        <!-- 濃度控制 -->
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-end">
+                                <label class="text-sm">稀釋濃度 (Dilution)</label>
+                                <span class="text-2xl font-light text-stone-600">{{ concentration }} <small class="text-xs">%</small></span>
+                            </div>
+                            <input type="range" v-model="concentration" min="1" max="10" step="0.5" class="w-full">
+                        </div>
+
+                        <!-- 濃度過高警示 -->
+                        <transition name="number-pop">
+                            <div v-if="isHighConcentration" class="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-sm animate-blink-fade">
+                                <p>⚠️ 警告：濃度過高！請謹慎使用，建議諮詢專業芳療師。</p>
+                            </div>
+                        </transition>
+
+                        <!-- 總計顯示 -->
+                        <div class="pt-6 border-t border-stone-200">
+                            <p class="text-[10px] text-stone-400 uppercase tracking-widest mb-1">總配方需求</p>
+                            <transition name="number-pop" mode="out-in">
+                                <div :key="totalDrops" class="text-4xl font-light text-stone-700">
+                                    {{ totalDrops }} <span class="text-sm uppercase tracking-normal">滴 / Drops</span>
+                                </div>
+                            </transition>
+                        </div>
+                    </div>
+
+                    <!-- 右側視覺化比例圖 -->
+                    <div class="flex-1 flex flex-col justify-center">
+                        <div class="space-y-6">
+                            <h3 class="text-xs text-center text-stone-400 uppercase tracking-widest">調性配比分佈</h3>
+                            
+                            <!-- 垂直長條圖容器 -->
+                            <div class="flex items-end justify-center gap-4 h-48">
+                                <div v-for="note in noteCalculations" :key="note.id" class="flex flex-col items-center flex-1 max-w-[60px] group">
+                                    <div class="mb-2 text-[10px] text-stone-400 font-bold tracking-tighter">{{ note.calculatedDrops }}D</div>
+                                    <!-- 動態長條 -->
+                                    <div 
+                                        class="w-full rounded-t-lg transition-all duration-700 ease-out relative"
+                                        :class="note.color.replace('bg-', 'bg-opacity-60 bg-')"
+                                        :style="{ height: (note.ratio * 1.5) + 'px' }"
+                                    >
+                                        <div class="absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] whitespace-nowrap bg-white shadow px-2 py-1 rounded">
+                                            建議比例: {{ note.ratio }}%
+                                        </div>
+                                    </div>
+                                    <div class="mt-4 text-[10px] text-stone-500 uppercase tracking-widest vertical-text">
+                                        {{ note.id }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- 生成配方按鈕 -->
+        <div class="max-w-4xl mx-auto text-center mb-10">
+            <button 
+                @click="generateFormula"
+                class="bg-[#E2C4B1] hover:bg-[#D4B29E] text-white font-medium py-3 px-8 rounded-full shadow-md hover:shadow-lg transition-all duration-300 ease-in-out tracking-wider uppercase text-sm"
+            >
+                生成我的香水配方
+            </button>
+        </div>
+
+        <!-- 配方結果區塊 -->
+        <transition name="number-pop">
+            <section v-if="showResultSection" id="formula-result-section" class="max-w-4xl mx-auto mb-6 bg-white border border-stone-200 rounded-3xl overflow-hidden shadow-2xl animate-fade-in">
+                <!-- 頂部視覺插圖區 -->
+                <div class="bg-stone-50 py-16 flex justify-center border-b border-stone-100 relative overflow-hidden">
+                    <div class="relative z-10 flex flex-col items-center">
+                        <!-- 簡易香水瓶 SVG 插圖 -->
+                        <svg width="120" height="160" viewBox="0 0 100 140" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md">
+                            <rect x="38" y="5" width="24" height="18" rx="2" stroke="#4A4A4A" stroke-width="1.5"/>
+                            <path d="M25 35C25 30 30 25 35 25H65C70 25 75 30 75 35V125C75 130 70 135 65 135H35C30 135 25 130 25 125V35Z" stroke="#4A4A4A" stroke-width="2"/>
+                            <!-- 動態液體分層 (總高度 97 單位，從 y=38 到 y=135) -->
+                            <!-- 後調 (Base Note) -->
+                            <rect x="28" :y="135 - 97 * (scentNotes[2].ratio / 100)" width="44" :height="97 * (scentNotes[2].ratio / 100)" rx="1" fill="#E2C4B1" fill-opacity="0.9"/>
+                            <!-- 中調 (Middle Note) -->
+                            <rect x="28" :y="135 - 97 * ((scentNotes[2].ratio + scentNotes[1].ratio) / 100)" width="44" :height="97 * (scentNotes[1].ratio / 100)" fill="#F9E2AF" fill-opacity="0.9"/>
+                            <!-- 前調 (Top Note) -->
+                            <rect x="28" :y="135 - 97 * ((scentNotes[2].ratio + scentNotes[1].ratio + scentNotes[0].ratio) / 100)" width="44" :height="97 * (scentNotes[0].ratio / 100)" rx="1" fill="#E8F3D6" fill-opacity="0.9"/>
+                        </svg>
+                        <div class="mt-6 text-[10px] tracking-[0.4em] text-stone-400 uppercase">Final Formula Card</div>
+                    </div>
+                    <!-- 裝飾性背景元素 -->
+                    <div class="absolute top-0 right-0 p-8 opacity-10">
+                        <span class="text-6xl text-stone-400">🌿</span>
+                    </div>
+                </div>
+
+                <div class="p-12">
+                    <h2 class="text-2xl font-light tracking-[0.2em] text-center mb-6 text-stone-700">我的專屬香氣配方</h2>
+                    <div class="w-12 h-[1px] bg-stone-300 mx-auto mb-10"></div>
+
+                    <!-- 命定香氣風格顯示 -->
+                    <div v-if="userScentProfile" class="max-w-md mx-auto text-center mb-12 bg-[#FDFBF7] p-6 rounded-2xl border border-stone-100 shadow-sm">
+                        <p class="text-[10px] uppercase tracking-widest text-stone-400 mb-2">Scent Personality</p>
+                        <h4 class="text-xl font-medium text-stone-800 mb-2">{{ userScentProfile.name }}</h4>
+                        <p class="text-sm text-stone-500 italic">{{ userScentProfile.description }}</p>
+                    </div>
+
+                    <div class="grid md:grid-cols-2 gap-16">
+                        <!-- 左側：基礎資訊 -->
+                        <div class="space-y-8">
+                            <h3 class="text-[11px] font-bold tracking-widest text-stone-400 uppercase border-b border-stone-100 pb-3">Specification</h3>
+                            <div class="space-y-4 text-stone-600">
+                                <p class="flex justify-between items-center text-sm">
+                                    <span class="text-stone-400 font-light">總容量 Volume</span>
+                                    <span class="text-xl font-light">{{ totalVolume }} mL</span>
+                                </p>
+                                <p class="flex justify-between items-center text-sm">
+                                    <span class="text-stone-400 font-light">稀釋濃度 Dilution</span>
+                                    <span class="text-xl font-light">{{ concentration }} %</span>
+                                </p>
+                                <p class="flex justify-between items-center text-sm pt-4 border-t border-dotted border-stone-200">
+                                    <span class="font-medium text-stone-700">總計滴數 Total</span>
+                                    <span class="text-3xl font-light text-stone-800">{{ totalDrops }} <small class="text-xs">Drops</small></span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- 右側：滴數明細 -->
+                        <div class="space-y-8">
+                            <h3 class="text-[11px] font-bold tracking-widest text-stone-400 uppercase border-b border-stone-100 pb-3">Drop Distribution</h3>
+                            <ul class="space-y-4">
+                                <li v-for="note in noteCalculations" :key="note.id" class="flex justify-between items-center">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-3 h-3 rounded-full shadow-sm" :class="note.color"></span>
+                                        <span class="text-sm text-stone-500 font-medium">{{ note.label.split('/')[0].trim() }}</span>
+                                    </div>
+                                    <span class="text-xl font-semibold text-stone-700">{{ note.calculatedDrops }} <small class="text-[10px] font-normal uppercase text-stone-400">滴</small></span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </transition>
+
+        <!-- 虛擬熟成體驗獨立區塊 -->
+        <transition name="number-pop">
+            <section v-if="showResultSection" id="aging-experience-section" class="max-w-4xl mx-auto mb-20 bg-white border border-stone-200 rounded-3xl p-12 shadow-2xl animate-fade-in">
+                <h3 class="text-[11px] font-bold tracking-widest text-stone-400 uppercase text-center mb-10">虛擬熟成體驗 Aging Experience</h3>
+                
+                <div class="flex flex-col items-center space-y-8">
+                    <!-- 軟木塞瓶子視覺 -->
+                    <div class="relative w-20 h-28">
+                        <svg viewBox="0 0 100 140" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full drop-shadow-md">
+                            <path d="M25 35C25 30 30 25 35 25H65C70 25 75 30 75 35V125C75 130 70 135 65 135H35C30 135 25 130 25 125V35Z" fill="#FDFBF7" stroke="#4A4A4A" stroke-width="2"/>
+                            <rect x="28" y="38" width="44" height="94" rx="2" fill="#F9E2AF" :fill-opacity="isMaturing ? '0.7' : '0.4'">
+                                <animate v-if="isMaturing" attributeName="fill-opacity" values="0.4;0.8;0.4" dur="2s" repeatCount="indefinite" />
+                            </rect>
+                            <rect x="38" y="10" width="24" height="18" rx="2" fill="#A67C52" stroke="#4A4A4A" stroke-width="1.5"/>
+                        </svg>
+                        
+                        <div class="absolute -top-4 -right-10 bg-[#8B9A7A] text-white text-[10px] w-14 h-14 rounded-full flex flex-col items-center justify-center shadow-lg border-2 border-white transition-all duration-500" :class="isMaturing ? 'scale-110' : ''">
+                            <span class="opacity-70 text-[8px]">WEEK</span>
+                            <span class="text-lg font-bold">{{ maturationWeek }}</span>
+                        </div>
+                    </div>
+
+                    <!-- 動態描述文字 -->
+                    <div class="text-center h-16 flex items-center justify-center max-w-sm px-4">
+                        <transition name="number-pop" mode="out-in">
+                            <p :key="maturationWeek" class="text-stone-600 text-sm italic font-light leading-relaxed">
+                                {{ currentMaturationText }}
+                            </p>
+                        </transition>
+                    </div>
+
+                    <!-- 進度條 -->
+                    <div class="w-full max-w-xs h-[2px] bg-stone-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-[#8B9A7A] transition-all duration-1000" :style="{ width: (maturationWeek / 4) * 100 + '%' }"></div>
+                    </div>
+
+                    <!-- 加速按鈕 -->
+                    <button 
+                        @click="accelerateMaturation"
+                        :disabled="isMaturing"
+                        class="group flex items-center gap-2 px-8 py-3 rounded-full border border-stone-200 text-stone-500 text-[11px] tracking-widest uppercase hover:bg-stone-50 transition-all disabled:opacity-50"
+                    >
+                        <span v-if="!isMaturing">⏳ 加速時間（熟成體驗）</span>
+                        <span v-else class="flex items-center gap-2">
+                            <svg class="animate-spin h-3 w-3 text-stone-400" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                            熟成中...
+                        </span>
+                    </button>
+
+                    <div class="w-full pt-10 text-center text-[10px] text-stone-300 italic tracking-widest border-t border-stone-50">
+                        PRODUCED BY PLANT SENSE LAB • FORMULA NO. {{ Math.floor(Math.random() * 9000) + 1000 }}
+                    </div>
+                </div>
+            </section>
+        </transition>
+
+        <footer class="mt-16 text-center text-[10px] text-stone-400 tracking-[0.2em] uppercase">
+            &copy; Plant Sense Lab / Aroma Formulation
+        </footer>
+    </div>
+
+    <script src="sketch.js"></script>
+</body>
+</html>
